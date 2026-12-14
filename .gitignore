@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+.idea/
+build/
+*.iml
+*.log
+*.hprof
+.env
+.env.*
+!.env.example
+secret.properties
+local.properties
+*.keystore
+*.jks
+google-services.json
+.DS_Store
