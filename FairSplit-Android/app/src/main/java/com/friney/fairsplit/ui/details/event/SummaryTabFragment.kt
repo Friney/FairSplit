@@ -16,6 +16,9 @@ import com.friney.fairsplit.network.model.summary.Debt
 import com.friney.fairsplit.network.model.summary.User
 import com.friney.fairsplit.ui.adapter.DebtsAdapter
 import com.friney.fairsplit.ui.adapter.ReceiptsSummaryAdapter
+import com.friney.debtoptimizer.DebtOptimizer as LibraryDebtOptimizer
+import com.friney.debtoptimizer.OriginalDebt as LibraryOriginalDebt
+import com.friney.debtoptimizer.Participant as LibraryParticipant
 import dagger.hilt.android.AndroidEntryPoint
 import java.math.BigDecimal
 import java.util.Locale
@@ -28,6 +31,8 @@ class SummaryTabFragment : Fragment() {
     private val viewModel: DetailsEventViewModel by activityViewModels()
     lateinit var debtsAdapter: DebtsAdapter
     lateinit var receiptsSummaryAdapter: ReceiptsSummaryAdapter
+    private var originalSummary: com.friney.fairsplit.network.model.summary.Summary? = null
+    private var greedyValidationMessage: String = "Проверка не выполнена"
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -68,10 +73,11 @@ class SummaryTabFragment : Fragment() {
                 is DataState.Success -> {
                     mBinding.progressBar.visibility = View.INVISIBLE
                     response.data?.let { summary ->
+                        originalSummary = summary
                         mBinding.totalAmount.text =
                             String.format(Locale.getDefault(), "%.2f", summary.total)
 
-                        val optimized = optimizeDebts(summary.debts)
+                        val optimized = calculateGreedyDebtsTemporary(summary.debts)
                         val sortedOptimized = optimized.sortedWith(
                             compareBy(
                                 { it.from.displayName.ifBlank { it.from.name } },
@@ -95,6 +101,28 @@ class SummaryTabFragment : Fragment() {
                     mBinding.progressBar.visibility = View.VISIBLE
                 }
             }
+        }
+    }
+
+    private fun calculateGreedyDebtsTemporary(debts: List<Debt>): List<Debt> {
+        val usersById = linkedMapOf<String, User>()
+        debts.forEach { debt ->
+            usersById[debt.from.id.toString()] = debt.from
+            usersById[debt.to.id.toString()] = debt.to
+        }
+        originalSummary?.payerInfos?.forEach { payer ->
+            usersById[payer.user.id.toString()] = payer.user
+        }
+        val participants = usersById.keys.map { LibraryParticipant(it) }
+        val sourceDebts = debts.map {
+            LibraryOriginalDebt(it.from.id.toString(), it.to.id.toString(), it.amount)
+        }
+        val optimizer = LibraryDebtOptimizer()
+        val result = optimizer.optimizeGreedy(participants, sourceDebts)
+        val validation = optimizer.validate(participants, sourceDebts, result)
+        greedyValidationMessage = if (validation.isValid) "Успешно" else validation.errors.joinToString("; ")
+        return result.transfers.map { transfer ->
+            Debt(transfer.amount, usersById.getValue(transfer.fromId), usersById.getValue(transfer.toId))
         }
     }
 
@@ -173,9 +201,42 @@ class SummaryTabFragment : Fragment() {
             }
         }
 
-        // Заголовок
+        fun drawWrapped(text: String, x: Float, paint: android.graphics.Paint = paintText) {
+            var line = ""
+            text.split(Regex("\\s+")).forEach { word ->
+                val candidate = if (line.isEmpty()) word else "$line $word"
+                if (line.isNotEmpty() && paint.measureText(candidate) > pageWidth - x - 40f) {
+                    checkPageBreak()
+                    canvas.drawText(line, x, y.toFloat(), paint)
+                    y += 18
+                    line = word
+                } else line = candidate
+            }
+            if (line.isNotEmpty()) {
+                checkPageBreak()
+                canvas.drawText(line, x, y.toFloat(), paint)
+                y += 18
+            }
+        }
+
+        val source = originalSummary
+        val optimizedDebts = debtsAdapter.differ.currentList
         canvas.drawText("Сводка по событию", 40f, y.toFloat(), paintTitle)
         y += 40
+
+        canvas.drawText("1. Оптимизированные переводы (Greedy)", 40f, y.toFloat(), paintHeader)
+        y += 26
+        if (optimizedDebts.isEmpty()) {
+            canvas.drawText("Переводы не требуются", 60f, y.toFloat(), paintText); y += 20
+        } else optimizedDebts.forEach { debt ->
+            val from = debt.from.displayName.ifBlank { debt.from.name }
+            val to = debt.to.displayName.ifBlank { debt.to.name }
+            drawWrapped("$from → $to: ${debt.amount.setScale(2)} ₽", 60f)
+        }
+        checkPageBreak(3)
+        canvas.drawText("Количество переводов: ${optimizedDebts.size}", 60f, y.toFloat(), paintText); y += 20
+        drawWrapped("Независимая проверка: $greedyValidationMessage", 60f)
+        y += 12
 
         // Общая сумма
         canvas.drawText(
@@ -186,10 +247,12 @@ class SummaryTabFragment : Fragment() {
         )
         y += 30
 
-        // Долги
-        canvas.drawText("Кто кому должен:", 40f, y.toFloat(), paintHeader)
+        // Исходные данные берутся только из Summary, сохранённого при ответе Backend.
+        canvas.drawText("Исходный расчёт (до оптимизации)", 40f, y.toFloat(), paintHeader)
         y += 25
-        val debts = debtsAdapter.differ.currentList
+        canvas.drawText("Исходные долги:", 40f, y.toFloat(), paintHeader)
+        y += 25
+        val debts = source?.debts.orEmpty()
         if (debts.isEmpty()) {
             canvas.drawText("Нет долгов", 60f, y.toFloat(), paintText)
             y += 20
@@ -198,21 +261,15 @@ class SummaryTabFragment : Fragment() {
                 checkPageBreak()
                 val from = debt.from.displayName.ifBlank { debt.from.name }
                 val to = debt.to.displayName.ifBlank { debt.to.name }
-                canvas.drawText(
-                    "$from → $to: ${debt.amount.setScale(2)} ₽",
-                    60f,
-                    y.toFloat(),
-                    paintText
-                )
-                y += 20
+                drawWrapped("$from → $to: ${debt.amount.setScale(2)} ₽", 60f)
             }
         }
         y += 20
 
         // Чеки
-        canvas.drawText("Чеки:", 40f, y.toFloat(), paintHeader)
+        canvas.drawText("Исходные чеки и покупки:", 40f, y.toFloat(), paintHeader)
         y += 25
-        val receipts = receiptsSummaryAdapter.differ.currentList
+        val receipts = source?.receipts.orEmpty()
         if (receipts.isEmpty()) {
             canvas.drawText("Нет чеков", 60f, y.toFloat(), paintText)
             y += 20
@@ -224,29 +281,14 @@ class SummaryTabFragment : Fragment() {
                     receipt.payerInfos.map { it.user.displayName.ifBlank { it.user.name } }
                         .distinct().joinToString(", ")
                 val receiptTitle = "${receipt.name} — ${receipt.total.setScale(2)} ₽"
-                canvas.drawText(receiptTitle, 60f, y.toFloat(), paintText)
-                y += 18
+                drawWrapped(receiptTitle, 60f)
                 // Покупки по чеку
                 receipt.expenses.forEach { expense ->
-                    checkPageBreak()
-                    canvas.drawText(
-                        "  • ${expense.name}: ${expense.total.setScale(2)} ₽",
-                        80f,
-                        y.toFloat(),
-                        paintText
-                    )
-                    y += 16
+                    drawWrapped("• ${expense.name}: ${expense.total.setScale(2)} ₽", 80f)
                     // Участники покупки
                     expense.payerInfos.forEach { payer ->
-                        checkPageBreak()
                         val payerName = payer.user.displayName.ifBlank { payer.user.name }
-                        canvas.drawText(
-                            "      - $payerName: ${payer.total.setScale(2)} ₽",
-                            120f,
-                            y.toFloat(),
-                            paintText
-                        )
-                        y += 16
+                        drawWrapped("- $payerName: ${payer.total.setScale(2)} ₽", 120f)
                     }
                 }
                 y += 8
@@ -257,6 +299,10 @@ class SummaryTabFragment : Fragment() {
         checkPageBreak(2)
         canvas.drawText("Информация по людям:", 40f, y.toFloat(), paintHeader)
         y += 25
+        source?.payerInfos?.forEach { payer ->
+            val name = payer.user.displayName.ifBlank { payer.user.name }
+            drawWrapped("$name — ${payer.total.setScale(2)} ₽", 60f)
+        }
         // Собираем все уникальные имена пользователей
         val userMap =
             mutableMapOf<String, MutableList<Triple<String, String, java.math.BigDecimal>>>() // имя -> список (чек, позиция, сумма)
@@ -271,17 +317,10 @@ class SummaryTabFragment : Fragment() {
         }
         userMap.forEach { (user, items) ->
             checkPageBreak()
-            canvas.drawText(user + ":", 60f, y.toFloat(), paintText)
-            y += 18
+            drawWrapped("$user:", 60f)
             items.forEach { (receiptName, expenseName, amount) ->
                 checkPageBreak()
-                canvas.drawText(
-                    "  $receiptName — $expenseName: ${amount.setScale(2)} ₽",
-                    80f,
-                    y.toFloat(),
-                    paintText
-                )
-                y += 16
+                drawWrapped("$receiptName — $expenseName: ${amount.setScale(2)} ₽", 80f)
             }
             y += 8
         }

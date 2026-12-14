@@ -1,6 +1,7 @@
 package com.friney.fairsplit
 
-import android.content.res.Resources
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.navigation.fragment.NavHostFragment
@@ -21,10 +22,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applySavedFontScale()
+        
         _binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-
-        Resources.getSystem().configuration.fontScale = 1.0f
 
         val navHostFragment = supportFragmentManager
             .findFragmentById(R.id.navigation_host_fragment) as NavHostFragment
@@ -43,6 +44,18 @@ class MainActivity : AppCompatActivity() {
                     binding.bottomNavigationMenu.visibility = android.view.View.VISIBLE
                 }
             }
+        }
+    }
+
+     private fun applySavedFontScale() {
+        val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val scale = prefs.getFloat("font_scale", 1.0f)
+        val config = resources.configuration
+        
+        // Меняем масштаб только если он отличается от текущего
+        if (config.fontScale != scale) {
+            config.fontScale = scale
+            resources.updateConfiguration(config, resources.displayMetrics)
         }
     }
 

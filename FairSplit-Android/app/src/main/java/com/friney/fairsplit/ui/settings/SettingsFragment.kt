@@ -102,17 +102,13 @@ class SettingsFragment : Fragment() {
                     3 -> 1.3f  // Extra Large
                     else -> 1.0f
                 }
-                val currentScale = resources.configuration.fontScale
-                if (scale != currentScale) {
+                
+                // Проверяем, изменился ли масштаб реально
+                if (scale != prefs.getFloat("font_scale", 1.0f)) {
                     // Сохраняем выбор
                     prefs.edit().putFloat("font_scale", scale).apply()
-                    // Применяем масштаб
-                    val config = Configuration(resources.configuration)
-                    config.fontScale = scale
-                    requireActivity().resources.updateConfiguration(
-                        config,
-                        requireActivity().resources.displayMetrics
-                    )
+                    
+                    // Пересоздаем Activity для применения изменений
                     requireActivity().recreate()
                 }
             }

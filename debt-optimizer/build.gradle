@@ -1,0 +1,40 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+}
+
+group = 'com.friney'
+version = '0.1.0-SNAPSHOT'
+
+repositories { mavenCentral() }
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(21) }
+    withSourcesJar()
+}
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+}
+
+test { useJUnitPlatform() }
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
+
+publishing {
+    publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            groupId = 'com.friney'
+            artifactId = 'debt-optimizer'
+            version = project.version
+            pom {
+                name = 'FairSplit Debt Optimizer'
+                description = 'Standalone algorithms for settling participant debts'
+            }
+        }
+    }
+}

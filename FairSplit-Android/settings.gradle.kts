@@ -8,6 +8,9 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        mavenLocal {
+            content { includeGroup("com.friney") }
+        }
         google()
         mavenCentral()
     }
@@ -15,4 +18,3 @@ dependencyResolutionManagement {
 
 rootProject.name = "FairSplit-Android"
 include(":app")
- 
