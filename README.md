@@ -10,4 +10,4 @@
 
 ## Расчёт переводов
 
-[debt-optimizer](debt-optimizer/README.md) собирается отдельно. Перед сборкой Android опубликуйте его в Maven Local. Используйте явный путь к проекту через -p debt-optimizer из корня FairSplit. В настройках Backend осталась ссылка на прежний вложенный каталог.
+[debt-optimizer](debt-optimizer/README.md) — единая библиотека Java 21 с Greedy, Exact (ILP), GA и SA. Перед сборкой Android опубликуйте её в Maven Local. Клиент использует JAR с классификатором `android` без OR-Tools.

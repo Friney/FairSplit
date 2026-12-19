@@ -19,10 +19,15 @@ public final class DebtValidator {
         BigDecimal netTotal = BigDecimal.ZERO;
         for (BigDecimal balance : before.values()) netTotal = netTotal.add(balance);
         if (netTotal.signum() != 0) errors.add("Source obligations do not balance to zero");
+        Map<String, Set<String>> directions = new HashMap<>();
         for (Transfer transfer : transfers) {
             if (transfer.getFromId().equals(transfer.getToId())) errors.add("Transfer is addressed to the same participant");
             if (transfer.getAmount().signum() <= 0) errors.add("Transfer amount must be positive");
             if (!transferBalances.containsKey(transfer.getFromId()) || !transferBalances.containsKey(transfer.getToId())) { errors.add("Transfer references an unknown participant"); continue; }
+            if (before.get(transfer.getFromId()).signum() >= 0 || before.get(transfer.getToId()).signum() <= 0)
+                errors.add("Transfer must go from a net debtor to a net creditor");
+            if (!directions.computeIfAbsent(transfer.getFromId(), key -> new HashSet<>()).add(transfer.getToId()))
+                errors.add("Duplicate transfer direction must be merged");
             transferBalances.put(transfer.getFromId(), transferBalances.get(transfer.getFromId()).subtract(transfer.getAmount()));
             transferBalances.put(transfer.getToId(), transferBalances.get(transfer.getToId()).add(transfer.getAmount()));
         }

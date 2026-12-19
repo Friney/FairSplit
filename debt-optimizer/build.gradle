@@ -14,20 +14,34 @@ java {
 }
 
 dependencies {
+    implementation('com.google.ortools:ortools-java:9.9.3963') {
+        exclude module: 'ortools-darwin-x86-64'
+        exclude module: 'ortools-darwin-aarch64'
+        exclude module: 'ortools-linux-aarch64'
+    }
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
 }
 
 test { useJUnitPlatform() }
 
 tasks.withType(JavaCompile).configureEach {
-    options.release = 11
+    options.release = 21
     options.encoding = 'UTF-8'
+}
+
+// Package the existing mobile API from the same Java 21 compilation, without the JNI solver.
+def androidJar = tasks.register('androidJar', Jar) {
+    archiveClassifier = 'android'
+    from sourceSets.main.output
+    include 'com/friney/debtoptimizer/**'
 }
 
 publishing {
     publications {
         mavenJava(MavenPublication) {
             from components.java
+            artifact androidJar
             groupId = 'com.friney'
             artifactId = 'debt-optimizer'
             version = project.version
