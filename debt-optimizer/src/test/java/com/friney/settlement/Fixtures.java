@@ -8,7 +8,7 @@ import static com.friney.settlement.Settlement.*;
 final class Fixtures {
     static final long SEED = 20261220L;
     static final List<Options> METHODS = List.of(new Greedy(), new Exact(), new Ga(4),
-            new Sa(1, .95, 20, 100));
+            new Sa(1, .95, 20, 100), new Bnb(), new Dp());
     static OriginalDebt debt(String a, String b, String value) {
         return new OriginalDebt(a, b, new BigDecimal(value));
     }

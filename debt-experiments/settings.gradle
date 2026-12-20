@@ -1,0 +1,3 @@
+rootProject.name = 'debt-experiments'
+include 'debt-optimizer'
+project(':debt-optimizer').projectDir = file('../debt-optimizer')

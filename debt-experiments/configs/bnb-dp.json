@@ -1,0 +1,7 @@
+{
+  "preset": "demo",
+  "sizes": [5],
+  "methods": ["BNB","DP"],
+  "budgetMs": 250,
+  "memoryMB": 256
+}

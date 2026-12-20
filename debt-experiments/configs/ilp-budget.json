@@ -1,0 +1,17 @@
+{
+  "mode": "settings",
+  "sizes": [
+    10,
+    20
+  ],
+  "graphs": 6,
+  "budgetMs": 250,
+  "factors": {
+    "budgetMs": [
+      25,
+      100,
+      250,
+      500
+    ]
+  }
+}

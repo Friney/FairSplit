@@ -1,0 +1,19 @@
+plugins { id 'application' }
+repositories { mavenCentral() }
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+application { mainClass = 'lab.Main' }
+dependencies {
+    implementation project(':debt-optimizer')
+    implementation('com.google.code.gson:gson:2.11.0') { transitive = false }
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+test { useJUnitPlatform(); systemProperty 'java.awt.headless', 'true'; workingDir rootDir.parentFile }
+tasks.withType(Jar).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+jar {
+    manifest { attributes 'Optimizer-Version': project(':debt-optimizer').version }
+}

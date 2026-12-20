@@ -1,0 +1,11 @@
+{
+  "preset": "published",
+  "sizes": [
+    28
+  ],
+  "methods": [
+    "GREEDY",
+    "EXACT"
+  ],
+  "budgetMs": 5000
+}

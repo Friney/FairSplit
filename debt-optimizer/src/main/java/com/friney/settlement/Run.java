@@ -20,6 +20,16 @@ final class Run {
     private boolean searching;
     private Bounds bounds;
     int iterations;
+    long masks, transitions, nodes, boundCuts, symmetryCuts, cacheCuts, estimatedBytes;
+    int cacheEntries;
+    Long firstPlanNs;
+    Proof certificate = Proof.NONE;
+
+    private Diagnostics diagnostics() {
+        if (request.method() != Method.DP && request.method() != Method.BNB) return null;
+        return new Diagnostics(masks, transitions, nodes, boundCuts, symmetryCuts, cacheCuts,
+                cacheEntries, estimatedBytes, firstPlanNs);
+    }
     SolverInfo solver;
     String detail = "";
 
@@ -49,6 +59,7 @@ final class Run {
             history.add(new Improvement(elapsed(), count));
     }
     void candidate(List<Transfer> plan) {
+        if (firstPlanNs == null && (request.method() == Method.DP || request.method() == Method.BNB)) firstPlanNs = elapsed();
         candidate = plan;
         improvement(plan.size());
     }
@@ -78,6 +89,8 @@ final class Run {
                         if (!availability.available()) throw new Halt(Stop.UNAVAILABLE, availability.detail());
                         yield ExactSolver.solve(this, p, exact);
                     }
+                    case Bnb bnb -> BranchSearch.solve(this, p, bnb);
+                    case Dp dp -> MaskSearch.solve(this, p, dp);
                     case Ga ga -> GeneticSearch.solve(this, p, ga);
                     case Sa sa -> AnnealingSearch.solve(this, p, sa);
                 };
@@ -98,6 +111,8 @@ final class Run {
                 proof = Proof.SOLVER_OPTIMAL;
             } else if (candidate.size() == bounds.lower()) {
                 proof = Proof.LOWER_BOUND;
+            } else {
+                proof = certificate;
             }
         }
         if (stop == Stop.COMPLETED || stop == Stop.ITERATIONS) {
@@ -106,6 +121,6 @@ final class Run {
         }
         return new Result(request.method(), Optional.ofNullable(candidate), Optional.ofNullable(validation),
                 proof, stop, elapsed(), search, iterations, Optional.ofNullable(bounds),
-                Optional.ofNullable(solver), detail, history);
+                Optional.ofNullable(solver), detail, history, diagnostics());
     }
 }

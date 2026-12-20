@@ -1,0 +1,20 @@
+{
+  "mode": "random",
+  "samples": 3,
+  "preset": "balances",
+  "sizes": [
+    10,
+    20
+  ],
+  "graphs": 5,
+  "factors": {
+    "debtors": [
+      0.5,
+      0.3
+    ],
+    "pairs": [
+      0,
+      0.4
+    ]
+  }
+}

@@ -10,4 +10,4 @@
 
 ## Расчёт переводов
 
-[debt-optimizer](debt-optimizer/README.md) — единая библиотека Java 21 с Greedy, Exact (ILP), GA и SA. Перед сборкой Android опубликуйте её в Maven Local. Клиент использует JAR с классификатором `android` без OR-Tools.
+[debt-optimizer](debt-optimizer/README.md) — единая библиотека Java 21 с Greedy, Exact (ILP), GA, SA, BNB и DP. [Эксперименты](debt-experiments/README.md) доступны через Swing и CLI. Перед сборкой Android опубликуйте её в Maven Local. Клиент использует JAR с классификатором `android` без OR-Tools.

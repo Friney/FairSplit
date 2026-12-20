@@ -1,0 +1,20 @@
+{
+  "mode": "grid",
+  "preset": "balances",
+  "sizes": [
+    10,
+    20
+  ],
+  "graphs": 6,
+  "budgetMs": 120,
+  "factors": {
+    "debtors": [
+      0.5,
+      0.3
+    ],
+    "pairs": [
+      0,
+      0.4
+    ]
+  }
+}

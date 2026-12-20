@@ -9,10 +9,10 @@ import java.util.function.BooleanSupplier;
 public final class Settlement {
     private Settlement() {}
 
-    public enum Method { GREEDY, EXACT, GA, SA }
+    public enum Method { GREEDY, EXACT, GA, SA, BNB, DP }
     public enum Stop { COMPLETED, ITERATIONS, TIME_LIMIT, CANCELLED, MODEL_LIMIT,
-        NUMERIC_LIMIT, UNAVAILABLE, SOLVER_ERROR, INVALID_PLAN }
-    public enum Proof { NONE, LOWER_BOUND, SOLVER_OPTIMAL }
+        NUMERIC_LIMIT, UNAVAILABLE, SOLVER_ERROR, INVALID_PLAN, MEMORY_LIMIT }
+    public enum Proof { NONE, LOWER_BOUND, SOLVER_OPTIMAL, TREE_EXHAUSTED, DP_COMPLETE }
     public record Availability(boolean available, String detail) {}
 
     public static Map<Method, Availability> catalog() {
@@ -31,9 +31,21 @@ public final class Settlement {
         }
     }
 
-    public sealed interface Options permits Greedy, Exact, Ga, Sa {
+    public sealed interface Options permits Greedy, Exact, Ga, Sa, Bnb, Dp {
         Method method();
     }
+    public record Bnb(int memoryMB) implements Options {
+        public Bnb() { this(256); }
+        public Bnb { if (memoryMB < 1) throw new IllegalArgumentException("Positive memory budget required"); }
+        public Method method() { return Method.BNB; }
+    }
+    public record Dp(int memoryMB) implements Options {
+        public Dp() { this(256); }
+        public Dp { if (memoryMB < 1) throw new IllegalArgumentException("Positive memory budget required"); }
+        public Method method() { return Method.DP; }
+    }
+    public record Diagnostics(long masks, long transitions, long nodes, long boundCuts, long symmetryCuts,
+                              long cacheCuts, int cacheEntries, long estimatedBytes, Long firstPlanNs) {}
     public record Greedy() implements Options {
         public Method method() { return Method.GREEDY; }
     }
@@ -84,7 +96,14 @@ public final class Settlement {
     public record Result(Method method, Optional<List<Transfer>> plan, Optional<ValidationResult> validation,
                          Proof proof, Stop stop, long totalNanos, long searchNanos, int iterations,
                          Optional<Bounds> bounds, Optional<SolverInfo> solver, String detail,
-                         List<Improvement> history) {
+                         List<Improvement> history, Diagnostics diagnostics) {
+        public Result(Method method, Optional<List<Transfer>> plan, Optional<ValidationResult> validation,
+                      Proof proof, Stop stop, long totalNanos, long searchNanos, int iterations,
+                      Optional<Bounds> bounds, Optional<SolverInfo> solver, String detail,
+                      List<Improvement> history) {
+            this(method, plan, validation, proof, stop, totalNanos, searchNanos, iterations,
+                    bounds, solver, detail, history, null);
+        }
         public Result {
             plan = plan.map(List::copyOf);
             history = List.copyOf(history);

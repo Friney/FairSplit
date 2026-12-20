@@ -66,7 +66,7 @@ class ContractTest {
     }
 
     @Test void deterministicIndependentCallsAndHistory() throws Exception {
-        assertEquals(4,catalog().size());
+        assertEquals(6,catalog().size());
         for (Options o : METHODS) {
             var base = regression(o);
             var req = new Request(base.participants(),base.debts(),o,SEED,Duration.ofMinutes(1),()->false,true);

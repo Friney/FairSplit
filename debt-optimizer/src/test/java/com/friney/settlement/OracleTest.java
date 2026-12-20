@@ -58,7 +58,7 @@ class OracleTest {
 
     @Test void generatedInstances() {
         Random random = new Random(SEED);
-        int proven = 0;
+        int proven = 0, bnb = 0, dp = 0;
         for (int test = 0; test < 112; test++) {
             int[] a = new int[2 + test % 7];
             do {
@@ -71,9 +71,14 @@ class OracleTest {
             for (Options method : METHODS) {
                 Result r = checked(balances(method, a));
                 if (r.proof() == Proof.SOLVER_OPTIMAL) proven++;
+                if (method instanceof Bnb && r.optimal()) bnb++;
+                if (method instanceof Dp && r.optimal()) dp++;
             }
         }
         System.out.println("seed=" + SEED + " ILP proven=" + proven + " skipped=" + (112 - proven));
+        System.out.println("BNB proven=" + bnb + " DP proven=" + dp);
+        assertEquals(112, bnb);
+        assertEquals(112, dp);
         assertEquals(112, proven);
     }
 
