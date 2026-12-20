@@ -54,16 +54,20 @@ final class Views {
         fields.add(s.toString());return fields.toArray(String[]::new);
     }
     static List<String[]> preview(Path p)throws IOException{
-        try(var reader=Files.newBufferedReader(p)){
-            String header=reader.readLine();
-            if(header==null)return List.of();
-            if(header.startsWith("\uFEFF"))header=header.substring(1);
-            char delimiter=header.startsWith("feature;")?';':',';
-            var rows=new ArrayList<String[]>();
-            rows.add(parse(header,delimiter));
-            reader.lines().limit(5000).forEach(line->rows.add(parse(line,delimiter)));
-            return rows;
-        }
+        try(var reader=Files.newBufferedReader(p)){return preview(reader);}
+    }
+    static List<String[]> catalog()throws IOException{
+        try(var reader=Store.resource("catalog.csv")){return preview(reader);}
+    }
+    private static List<String[]> preview(BufferedReader reader)throws IOException{
+        String header=reader.readLine();
+        if(header==null)return List.of();
+        if(header.startsWith("\uFEFF"))header=header.substring(1);
+        char delimiter=header.startsWith("feature;")?';':',';
+        var rows=new ArrayList<String[]>();
+        rows.add(parse(header,delimiter));
+        reader.lines().limit(5000).forEach(line->rows.add(parse(line,delimiter)));
+        return rows;
     }
     static void filter(JTextField query,JTable t){
         query.getDocument().addDocumentListener(new DocumentListener(){

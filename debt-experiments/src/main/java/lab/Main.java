@@ -27,7 +27,7 @@ public final class Main {
                 analyze --input DIR --out DIR [--reference DIR]
                 exact-study --input DIR --out DIR [--resume]
                 resume --input DIR
-                Все параметры вычислений задаются в JSON (debt-experiments/configs).
+                --config принимает встроенный сценарий (builtin:demo, builtin:pilot) или путь к JSON.
                 """);return 0;
         }
         if(command.equals("gui")){DesktopApp.open();return 0;}
@@ -57,7 +57,7 @@ public final class Main {
         }
         require(Set.of("generate","compare","run","resume").contains(command),"Неизвестная команда");
         require(resume || command.equals("compare") || flags.containsKey("--config"),"Нужен --config");
-        Config c=resume?Runner.config(out):flags.containsKey("--config")?Store.read(Path.of(flags.get("--config")),Config.class):new Config();
+        Config c=resume?Runner.config(out):flags.containsKey("--config")?Store.config(flags.get("--config")):new Config();
         if(command.equals("generate")){
             require(c.sizes.length==1 && c.mode.equals("base") && c.graphs==1,"generate создаёт один набор");
             var d=Runner.generate(c);Store.save(out.resolve("dataset.json"),d);

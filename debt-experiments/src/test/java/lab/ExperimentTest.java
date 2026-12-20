@@ -12,7 +12,7 @@ import static com.friney.settlement.Settlement.*;
 class ExperimentTest {
     @TempDir Path tmp;
     @Test void catalogPreview() throws Exception {
-        var rows=Views.preview(Path.of("debt-experiments/catalog.csv"));
+        var rows=Views.catalog();
         assertArrayEquals(new String[]{"feature","Название","Формула","Область","Сложность","Стоимость"},rows.getFirst());
         assertEquals("Участники",rows.get(1)[1]);
         assertTrue(rows.stream().allMatch(r->r.length==6));
@@ -68,9 +68,12 @@ class ExperimentTest {
         assertEquals(2,effect.low());assertEquals(effect.low(),effect.high());
     }
     @Test void grid()throws Exception{
-        try(var files=Files.list(Path.of("debt-experiments/configs"))){
+        try(var files=Files.list(Path.of("debt-experiments/src/main/resources/configs"))){
             for(var path:files.toList()){
-                var c=Store.read(path,Config.class);var p=new Plan(c);
+                String id=path.getFileName().toString().replace(".json","");
+                var c=Store.config("builtin:"+id);
+                assertEquals(Store.json.toJson(Store.config(path.toString())),Store.json.toJson(c));
+                var p=new Plan(c);
                 for(int i=0;i<c.sizes.length;i++)for(var v:p.bySize.get(i))
                     new Generator(v.c(),c.sizes[i],42).make("family",42);
             }
@@ -124,7 +127,8 @@ class ExperimentTest {
     }
     @Test void cliAndDesktop()throws Exception{
         String input=tmp.resolve("вход 1").toString(),out=tmp.resolve("output").toString();
-        assertEquals(0,Main.cli("generate","--config","debt-experiments/configs/demo.json","--out",input));
+        assertEquals(Store.json.toJson(Store.config("debt-experiments/configs/demo.json")),Store.json.toJson(Store.builtin("demo")));
+        assertEquals(0,Main.cli("generate","--config","builtin:demo","--out",input));
         assertEquals(0,Main.cli("compare","--input",input,"--out",out,"--algorithms","all"));
         assertEquals(0,Main.cli("analyze","--input",out,"--out",tmp.toString()));
         assertEquals(Files.readString(tmp.resolve("summary.csv")),Files.readString(Path.of(out,"summary.csv")));

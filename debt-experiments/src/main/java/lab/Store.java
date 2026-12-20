@@ -23,6 +23,26 @@ final class Store {
         return Objects.requireNonNull(json.fromJson(s,type));
     }
     static <T>T read(Path p,Class<T> type)throws IOException{return parse(Files.readString(p),type);}
+    static BufferedReader resource(String name)throws IOException{
+        var stream=Store.class.getResourceAsStream("/"+name);
+        if(stream==null)throw new FileNotFoundException("В сборке нет ресурса "+name);
+        return new BufferedReader(new InputStreamReader(stream,StandardCharsets.UTF_8));
+    }
+    static Config builtin(String id)throws IOException{
+        Config.require(id.matches("[a-z0-9-]+"),"Недопустимое имя конфигурации "+id);
+        try(var reader=resource("configs/"+id+".json")){
+            return parse(reader.lines().collect(java.util.stream.Collectors.joining("\n")),Config.class);
+        }
+    }
+    static Config config(String argument)throws IOException{
+        if(argument.startsWith("builtin:"))return builtin(argument.substring("builtin:".length()));
+        Path file=Path.of(argument);
+        // Совместимость с командами до переноса встроенных сценариев в JAR.
+        String oldPath=argument.replace('\\','/');
+        if(oldPath.matches("debt-experiments/configs/[a-z0-9-]+\\.json") && Files.notExists(file))
+            return builtin(oldPath.substring(oldPath.lastIndexOf('/')+1,oldPath.length()-5));
+        return read(file,Config.class);
+    }
     static void save(Path p,Object value)throws IOException{
         Files.createDirectories(p.toAbsolutePath().getParent());
         Path tmp=p.resolveSibling(p.getFileName()+".tmp");

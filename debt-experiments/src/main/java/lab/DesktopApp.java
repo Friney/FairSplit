@@ -166,7 +166,7 @@ final class DesktopApp extends JPanel {
     static Path next(){return RUNS.resolve("series-"+System.currentTimeMillis());}
     void readPreset(){
         String id=series.getSelectedItem().toString();
-        task(()->Store.read(ROOT.resolve("configs/"+id+".json"),Config.class),c->{
+        task(()->Store.builtin(id),c->{
             sizes.setText(Arrays.toString(c.sizes).replace("[","").replace("]","").replace(" ",""));graphs.setText(""+c.graphs);reps.setText(""+c.repeats);
             settings.setText(Store.pretty.toJson(c));settings.setCaretPosition(0);
         });
@@ -227,8 +227,10 @@ final class DesktopApp extends JPanel {
         previewFile();
     }
     void previewFile(){
-        if(opened==null)return;
-        Path path="catalog".equals(files.getSelectedItem())?ROOT.resolve("catalog.csv"):opened.resolve(files.getSelectedItem()+".csv");
-        task(()->preview(path),a->rows(raw,a.getFirst(),new ArrayList<Object[]>(a.subList(1,a.size()))));
+        String name=(String)files.getSelectedItem();
+        boolean catalog="catalog".equals(name);
+        if(!catalog && opened==null)return;
+        Path path=catalog?null:opened.resolve(name+".csv");
+        task(()->catalog?Views.catalog():preview(path),a->rows(raw,a.getFirst(),new ArrayList<Object[]>(a.subList(1,a.size()))));
     }
 }
