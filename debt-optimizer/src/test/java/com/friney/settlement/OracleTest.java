@@ -68,6 +68,9 @@ class OracleTest {
                     a[0] -= a[i];
                 }
             } while (a[0] == 0);
+            var hybrid = checked(balances(new Hybrid(), a));
+            assertTrue(hybrid.optimal());
+            assertTrue(hybrid.count().orElseThrow() <= solve(balances(new Greedy(), a)).count().orElseThrow());
             for (Options method : METHODS) {
                 Result r = checked(balances(method, a));
                 if (r.proof() == Proof.SOLVER_OPTIMAL) proven++;

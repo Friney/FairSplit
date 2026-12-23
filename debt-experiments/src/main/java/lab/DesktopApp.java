@@ -19,7 +19,8 @@ final class DesktopApp extends JPanel {
     final Graph graph=new Graph();
     final History history=new History();
     final JTable balances=table(),source=table(),target=table(),results=table(),raw=table();
-    final JTextField seed=new JTextField("20261220",10),size=new JTextField("5",4),budget=new JTextField("1000",6),
+    final JCheckBox calibration=new JCheckBox("Калибровка BNB");
+    final JTextField seed=new JTextField("20261220",10),size=new JTextField("5",4),budget=new JTextField("100",6),
             algorithm=new JTextField("20261220",10),sizes=new JTextField("5,10,20",12),graphs=new JTextField("30",4),reps=new JTextField("1",3);
     final JComboBox<String> preset=new JComboBox<>(Config.names.values().toArray(String[]::new)),
             series=new JComboBox<>(new String[]{"pilot","bnb-dp","smoke","one-factor","interactions","random","ablation","sa-sensitivity","ilp-budget","published","full"}),
@@ -139,7 +140,12 @@ final class DesktopApp extends JPanel {
         for(Method m:Method.values()){
             var cb=new JCheckBox(switch(m){case BNB->"Ветви и границы (BNB)";case DP->"Динамическое программирование (DP)";default->m.name();},true);cb.setActionCommand(m.name());cb.setForeground(colors.get(m.name()));checks.add(cb);methods.add(cb);
         }
-        var top=box(bar("Лимит, мс",budget,"Seed",algorithm,button("Настройки",()->options=edit(options,"Методы · бюджет и seed на панели")),button("Рассчитать",()->compare(false))),methods,null);
+        var top=box(bar("Лимит, мс",budget,"Seed",algorithm,calibration,
+                button("Настройки",()->{
+                    options.hybridCalibration=calibration.isSelected();
+                    options=edit(options,"Методы · бюджет и seed на панели");
+                    calibration.setSelected(options.hybridCalibration);
+                }),button("Рассчитать",()->compare(false))),methods,null);
         metric.setFont(new Font("SansSerif",Font.BOLD,18));details.setLineWrap(true);details.setEditable(false);
         results.getSelectionModel().addListSelectionListener(e->{
             int i=results.getSelectedRow();if(i<0 || trials.isEmpty())return;
@@ -156,11 +162,12 @@ final class DesktopApp extends JPanel {
         if(busy)return;
         Config c=demo?Config.preset("demo"):options.copy();
         if(demo){
-            showData(Runner.generate(c));checks.forEach(cb->cb.setSelected(true));budget.setText("1000");algorithm.setText(""+c.algorithmSeed);options=new Config();
+            showData(Runner.generate(c));checks.forEach(cb->cb.setSelected(true));budget.setText("100");algorithm.setText(""+c.algorithmSeed);options=new Config();
         }
         Data d=graph.data;c.sizes=new int[]{d.ids().size()};c.graphs=c.repeats=1;
         c.methods=checks.stream().filter(AbstractButton::isSelected).map(cb->Method.valueOf(cb.getActionCommand())).toArray(Method[]::new);
         c.budgetMs=Long.parseLong(budget.getText());c.algorithmSeed=Long.parseLong(algorithm.getText());
+        c.hybridCalibration=calibration.isSelected();
         tabs.setSelectedIndex(1);run(c,d,next(),false);
     }
     static Path next(){return RUNS.resolve("series-"+System.currentTimeMillis());}

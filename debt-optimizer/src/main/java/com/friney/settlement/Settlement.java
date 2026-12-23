@@ -9,7 +9,7 @@ import java.util.function.BooleanSupplier;
 public final class Settlement {
     private Settlement() {}
 
-    public enum Method { GREEDY, EXACT, GA, SA, BNB, DP }
+    public enum Method { GREEDY, EXACT, GA, SA, BNB, DP, HYBRID }
     public enum Stop { COMPLETED, ITERATIONS, TIME_LIMIT, CANCELLED, MODEL_LIMIT,
         NUMERIC_LIMIT, UNAVAILABLE, SOLVER_ERROR, INVALID_PLAN, MEMORY_LIMIT }
     public enum Proof { NONE, LOWER_BOUND, SOLVER_OPTIMAL, TREE_EXHAUSTED, DP_COMPLETE }
@@ -31,8 +31,34 @@ public final class Settlement {
         }
     }
 
-    public sealed interface Options permits Greedy, Exact, Ga, Sa, Bnb, Dp {
+    public sealed interface Options permits Greedy, Exact, Ga, Sa, Bnb, Dp, Hybrid {
         Method method();
+    }
+    public record Calibration(double k, String status, long elapsedNs, int coverage) {}
+    public record Hybrid(boolean calibrate) implements Options {
+        public Hybrid() { this(false); }
+        public Hybrid {
+            HybridForecast.initialize(calibrate);
+        }
+        public Calibration calibration() { return HybridForecast.calibration(calibrate); }
+        public OptionalLong predictedNs(int remainingParticipants) {
+            return HybridForecast.predict(remainingParticipants, calibration().k());
+        }
+        public Method method() { return Method.HYBRID; }
+    }
+
+    /** Все границы и кандидаты относятся к полной задаче. Время в наносекундах. */
+    public record HybridTrace(String forecast, Calibration calibration, int active, int residual,
+                              int pairs, Integer l0, Integer l1, Integer l2, String triples,
+                              Long predictedNs, Long remainingNs, Method branch, String decision,
+                              Map<String,Integer> candidates, String source, String certificate,
+                              Map<String,Long> stagesNs, int multiplicity, int sortThreshold,
+                              boolean absSorted, Integer bnbLower, Integer bnbInitialSize,
+                              long searchBudgetNs, Stop childStop, boolean searchTimedOut, boolean overBudget) {
+        public HybridTrace {
+            candidates = Map.copyOf(candidates);
+            stagesNs = Map.copyOf(stagesNs);
+        }
     }
     public record Bnb(int memoryMB) implements Options {
         public Bnb() { this(256); }
@@ -45,7 +71,14 @@ public final class Settlement {
         public Method method() { return Method.DP; }
     }
     public record Diagnostics(long masks, long transitions, long nodes, long boundCuts, long symmetryCuts,
-                              long cacheCuts, int cacheEntries, long estimatedBytes, Long firstPlanNs) {}
+                              long cacheCuts, int cacheEntries, long estimatedBytes, Long firstPlanNs,
+                              HybridTrace hybrid) {
+        public Diagnostics(long masks, long transitions, long nodes, long boundCuts, long symmetryCuts,
+                           long cacheCuts, int cacheEntries, long estimatedBytes, Long firstPlanNs) {
+            this(masks, transitions, nodes, boundCuts, symmetryCuts, cacheCuts, cacheEntries,
+                    estimatedBytes, firstPlanNs, null);
+        }
+    }
     public record Greedy() implements Options {
         public Method method() { return Method.GREEDY; }
     }
@@ -86,7 +119,8 @@ public final class Settlement {
         }
         public Method method() { return options.method(); }
         public Request(List<Participant> people, List<OriginalDebt> debts, Options options, long seed) {
-            this(people, debts, options, seed, Duration.ofMinutes(1), () -> false, false);
+            this(people, debts, options, seed, options instanceof Hybrid
+                    ? Duration.ofMillis(100) : Duration.ofMinutes(1), () -> false, false);
         }
     }
 
@@ -116,6 +150,7 @@ public final class Settlement {
     }
 
     public static Result solve(Request request) {
-        return new Run(request).execute();
+        long start = System.nanoTime();
+        return new Run(request, System::nanoTime, start).execute();
     }
 }

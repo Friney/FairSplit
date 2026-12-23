@@ -15,6 +15,7 @@ final class Charts {
     static {
         colors.put("GREEDY",new Color(0x2263c3));colors.put("EXACT",new Color(0x008475));
         colors.put("BNB",new Color(0x9d345c));colors.put("DP",new Color(0x117d97));
+        colors.put("HYBRID",new Color(0x475569));
         colors.put("GA",new Color(0x834ebe));colors.put("SA",new Color(0xd16223));
     }
     static void smooth(Graphics2D g){

@@ -48,7 +48,7 @@ analyze --input debt-experiments/runs/factor --out debt-experiments/runs/report
 
 ## Методы и файлы
 
-Параметр `--algorithms all` запускает шесть методов. Для подмножества укажите идентификаторы через запятую без пробелов, например `BNB,DP`.
+Параметр `--algorithms all` запускает семь методов. Для подмножества укажите идентификаторы через запятую без пробелов, например `BNB,DP`.
 
 | Идентификатор | Метод |
 |---|---|
@@ -58,6 +58,16 @@ analyze --input debt-experiments/runs/factor --out debt-experiments/runs/report
 | SA | Имитация отжига |
 | BNB | Метод ветвей и границ |
 | DP | Динамическое программирование по битовым маскам |
+| HYBRID | [Greedy, точные пары, проверка границ и выбор BNB или SA](../debt-optimizer/README.md#hybrid) |
+
+На вкладке «Сравнение» выберите HYBRID и бюджет в мс. Используется только P95, по умолчанию K = 1. Флажок «Калибровка BNB» запускает однократное измерение вне бюджета решения. В JSON этим параметрам соответствуют `budgetMs` и `hybridCalibration`.
+
+```text
+debt-experiments compare --input dataset.json --algorithms HYBRID --budget-ms 100 --out runs/hybrid-p95
+debt-experiments compare --input dataset.json --algorithms HYBRID --budget-ms 100 --calibrate --out runs/hybrid-calibrated
+```
+
+Ключ `--forecast` удалён. Старые отчёты MEDIAN доступны через analyze. Запуск MEDIAN из конфигурации отклоняется. Резерв 5% входит в общий бюджет. Сравнивайте elapsed с budgetMs в согласованных единицах, отдельно от childStop и searchTimedOut. В raw JSON поле `diagnostics.hybrid` показывает ход выбора и источник лучшего плана. Статус TIME_LIMIT допускает наличие проверенного плана.
 
 - [src/main/resources/configs/](src/main/resources/configs) содержит JSON-настройки генератора, методов и серий для GUI и CLI. Для быстрого запуска используйте `smoke.json` или `bnb-dp.json`. Время задаётся в миллисекундах, память в МиБ.
 - [catalog.csv](src/main/resources/catalog.csv) описывает вычисляемые признаки графа и балансов, формулы и стоимость вычисления. Открывается на вкладке «Анализ». Для импорта в Excel выберите UTF-8 и разделитель «точка с запятой».

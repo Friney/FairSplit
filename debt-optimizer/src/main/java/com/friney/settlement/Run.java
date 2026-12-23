@@ -2,6 +2,7 @@ package com.friney.settlement;
 
 import com.friney.debtoptimizer.*;
 import java.util.*;
+import java.util.function.LongSupplier;
 import static com.friney.settlement.Settlement.*;
 
 final class Run {
@@ -10,7 +11,10 @@ final class Run {
         Halt(Stop reason, String message) { super(message); this.reason = reason; }
     }
 
-    private final long start = System.nanoTime();
+    private final LongSupplier clock;
+    private final long start;
+    final long searchBudget;
+    boolean searchTimedOut;
     final Request request;
     final Random random;
     private final long budget;
@@ -20,27 +24,45 @@ final class Run {
     private boolean searching;
     private Bounds bounds;
     int iterations;
+    int bnbGreedyCalls;
     long masks, transitions, nodes, boundCuts, symmetryCuts, cacheCuts, estimatedBytes;
     int cacheEntries;
     Long firstPlanNs;
     Proof certificate = Proof.NONE;
+    private final HybridSearch hybrid;
 
-    private Diagnostics diagnostics() {
-        if (request.method() != Method.DP && request.method() != Method.BNB) return null;
+    private Diagnostics diagnostics(long total) {
+        if (hybrid == null && request.method() != Method.DP && request.method() != Method.BNB) return null;
         return new Diagnostics(masks, transitions, nodes, boundCuts, symmetryCuts, cacheCuts,
-                cacheEntries, estimatedBytes, firstPlanNs);
+                cacheEntries, estimatedBytes, firstPlanNs, hybrid == null ? null : hybrid.trace(total > budget));
     }
     SolverInfo solver;
     String detail = "";
 
     Run(Request request) {
-        this.request = request;
-        budget = request.budget().toNanos();
-        random = new Random(request.seed());
+        this(request, System::nanoTime, System.nanoTime());
     }
 
-    long elapsed() { return System.nanoTime() - start; }
-    long remaining() { return budget - elapsed(); }
+    Run(Request request, LongSupplier clock, long start) {
+        this(request, clock, start, null);
+    }
+
+    Run(Request request, Run parent) {
+        this(request, parent.clock, parent.clock.getAsLong(), parent);
+    }
+
+    private Run(Request request, LongSupplier clock, long start, Run parent) {
+        this.clock = clock;
+        this.start = start;
+        this.request = request;
+        budget = parent == null ? request.budget().toNanos() : parent.searchBudget - (start - parent.start);
+        searchBudget = request.options() instanceof Hybrid ? budget - budget / 20 : budget;
+        random = new Random(request.seed());
+        hybrid = request.options() instanceof Hybrid options ? new HybridSearch(this, options) : null;
+    }
+
+    long elapsed() { return clock.getAsLong() - start; }
+    long remaining() { return searchBudget - elapsed(); }
     Stop limit() {
         if (Thread.currentThread().isInterrupted() || request.cancelled().getAsBoolean()) return Stop.CANCELLED;
         return remaining() <= 0 ? Stop.TIME_LIMIT : null;
@@ -59,19 +81,34 @@ final class Run {
             history.add(new Improvement(elapsed(), count));
     }
     void candidate(List<Transfer> plan) {
-        if (firstPlanNs == null && (request.method() == Method.DP || request.method() == Method.BNB)) firstPlanNs = elapsed();
+        if (firstPlanNs == null && (hybrid != null || request.method() == Method.DP || request.method() == Method.BNB)) firstPlanNs = elapsed();
         candidate = plan;
         improvement(plan.size());
     }
 
-    Result execute() {
+    void strengthen(int lower) {
+        if (lower > bounds.lower()) bounds = new Bounds(lower, bounds.upper());
+    }
+
+    void includeHistory(Run child, int fixed) {
+        for (var event : child.history) {
+            int count = fixed + event.transfers();
+            if (history.isEmpty() || count < history.getLast().transfers())
+                history.add(new Improvement(child.start - start + event.elapsedNanos(), count));
+        }
+    }
+
+    Result execute() { return execute(null); }
+
+    Result execute(BranchSearch.Start initial) {
         Stop stop;
         try {
             check();
             Problem p = Problem.prepare(this);
             bounds = p.bounds();
+            if (initial != null) strengthen(initial.lower());
             check();
-            if (p.accounts().isEmpty()) {
+            if (p.accounts().isEmpty() && hybrid == null) {
                 candidate(List.of());
                 stop = Stop.COMPLETED;
             } else {
@@ -89,10 +126,11 @@ final class Run {
                         if (!availability.available()) throw new Halt(Stop.UNAVAILABLE, availability.detail());
                         yield ExactSolver.solve(this, p, exact);
                     }
-                    case Bnb bnb -> BranchSearch.solve(this, p, bnb);
+                    case Bnb bnb -> BranchSearch.solve(this, p, bnb, initial);
                     case Dp dp -> MaskSearch.solve(this, p, dp);
                     case Ga ga -> GeneticSearch.solve(this, p, ga);
                     case Sa sa -> AnnealingSearch.solve(this, p, sa);
+                    case Hybrid ignored -> hybrid.solve(p);
                 };
             }
         } catch (Halt h) {
@@ -100,6 +138,10 @@ final class Run {
             detail = h.getMessage();
         }
         long search = searching ? elapsed() - searchStart : 0;
+        if (hybrid != null) {
+            searchTimedOut = stop == Stop.TIME_LIMIT;
+            hybrid.finishStage();
+        }
         ValidationResult validation = null;
         Proof proof = Proof.NONE;
         if (candidate != null) {
@@ -115,12 +157,14 @@ final class Run {
                 proof = certificate;
             }
         }
-        if (stop == Stop.COMPLETED || stop == Stop.ITERATIONS) {
-            Stop limit = limit();
-            if (limit != null) stop = limit;
-        }
+        if (hybrid != null) hybrid.validated(proof);
+        boolean finished = stop == Stop.COMPLETED || stop == Stop.ITERATIONS;
+        if (finished && (Thread.currentThread().isInterrupted() || request.cancelled().getAsBoolean()))
+            stop = Stop.CANCELLED;
+        long total = elapsed();
+        if (finished && stop != Stop.CANCELLED && total >= budget) stop = Stop.TIME_LIMIT;
         return new Result(request.method(), Optional.ofNullable(candidate), Optional.ofNullable(validation),
-                proof, stop, elapsed(), search, iterations, Optional.ofNullable(bounds),
-                Optional.ofNullable(solver), detail, history, diagnostics());
+                proof, stop, total, search, iterations, Optional.ofNullable(bounds),
+                Optional.ofNullable(solver), detail, history, diagnostics(total));
     }
 }

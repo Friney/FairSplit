@@ -15,12 +15,30 @@ final class Store {
     static final Gson pretty=new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     static <T>T parse(String s,Class<T> type){
         if(type==Config.class){
-            for(var k:JsonParser.parseString(s).getAsJsonObject().keySet()){
-                try{var f=type.getDeclaredField(k);Config.require(!java.lang.reflect.Modifier.isStatic(f.getModifiers()),k);}
+            var fields=JsonParser.parseString(s).getAsJsonObject();
+            if(fields.has("hybridForecast")){
+                var old=fields.remove("hybridForecast");
+                Config.require(old.isJsonPrimitive() && "P95".equals(old.getAsString()),
+                        "Режим hybridForecast="+old+" больше не поддерживается. Доступен только P95.");
+            }
+            for(var k:fields.keySet()){
+                try{var f=type.getDeclaredField(k);Config.require(!java.lang.reflect.Modifier.isStatic(f.getModifiers())&&!java.lang.reflect.Modifier.isTransient(f.getModifiers()),k);}
                 catch(Exception e){throw new IllegalArgumentException("Неизвестное поле "+k);}
             }
+            var c=json.fromJson(fields,Config.class);
+            c.implicitBudget=!fields.has("budgetMs");
+            if(c.implicitBudget && Arrays.asList(c.methods).contains(com.friney.settlement.Settlement.Method.HYBRID))c.budgetMs=100;
+            return type.cast(c);
         }
         return Objects.requireNonNull(json.fromJson(s,type));
+    }
+    // Для анализа старого запуска параметры поиска уже не исполняются.
+    static Config reportConfig(Path dir)throws IOException{
+        var fields=JsonParser.parseString(Files.readString(dir.resolve("config.json"))).getAsJsonObject();
+        var manifest=read(dir.resolve("manifest.json"),Map.class);
+        Config.require(hash(json.toJson(fields)).equals(manifest.get("configHash")),"Конфигурация изменена");
+        fields.remove("hybridForecast");
+        return parse(fields.toString(),Config.class);
     }
     static <T>T read(Path p,Class<T> type)throws IOException{return parse(Files.readString(p),type);}
     static BufferedReader resource(String name)throws IOException{

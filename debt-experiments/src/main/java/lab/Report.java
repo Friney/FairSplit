@@ -21,9 +21,7 @@ final class Report {
     final Path out;
     final Runner runner;
     Report(Path dir,Path out)throws IOException{
-        this.out=out;c=Runner.config(dir);runner=new Runner(dir,c,()->false,s->{});
-        var m=Store.read(dir.resolve("manifest.json"),Map.class);
-        require(m.get("configHash").equals(Store.hash(Store.json.toJson(c))),"Конфигурация изменена");
+        this.out=out;c=Store.reportConfig(dir);runner=new Runner(dir,c,()->false,s->{});
     }
     void reference(Path other)throws IOException{
         var manifest=Store.read(other.resolve("manifest.json"),Map.class);
@@ -39,7 +37,7 @@ final class Report {
         Files.createDirectories(out);
         if(!out.toAbsolutePath().normalize().equals(runner.dir.toAbsolutePath().normalize())){
             require(!Files.exists(out.resolve("raw")),"Укажите отдельный каталог для отчёта");
-            Store.save(out.resolve("config.json"),c);
+            Store.save(out.resolve("config.json"),Files.readString(runner.dir.resolve("config.json")));
             Store.save(out.resolve("manifest.json"),Files.readString(runner.dir.resolve("manifest.json")));
         }
         try(var runs=new Csv(out.resolve("runs.csv"),"datasetId","familyId","split","sha256","n","factor","level","method","repeat","seed","options","budgetMs","stop","valid","T","proof","solver","bound","gap","totalNs","internalNs","searchNs","externalCheckNs","iterations","firstRecordedNs","bestRecordedNs","overMs","optimum","source","match","quality","aboveBest","aboveLower","detail","variables","diagnostics");

@@ -23,6 +23,7 @@ final class Adapter {
     static Trial run(Data data,Features f,Config c,Method method,long seed,BooleanSupplier cancel){
         var opt=c.options(method);
         String params=opt.toString()+(method==Method.GA?" population=100 elite=5 roulette Recomb2 Mut1=0.5":"");
+        if(opt instanceof Hybrid h)params+=" P95 "+h.calibration()+" SA(1,0.95,100,40000) BNB(256)";
         long budget=c.fixed && (method==Method.SA || method==Method.GA)?31536000000L:c.budgetMs;
         String reason=null;
         long pairs=(long)f.num("D")*f.num("C");
@@ -50,11 +51,19 @@ final class Adapter {
                 else status="INVALID_PLAN";
             }
             var info=result.solver().orElse(null);
+            detail=result.detail();
+            if(result.diagnostics()!=null && result.diagnostics().hybrid()!=null){
+                var h=result.diagnostics().hybrid();
+                detail="Hybrid "+h.forecast()+" · r="+h.residual()+" · "+
+                        (h.branch()==null?"без поиска":h.branch())+(h.sortThreshold()>0?" · кратность "+h.multiplicity()+"/"+h.sortThreshold()+" · ABS "+h.absSorted():"")+
+                        " · план "+h.source()+
+                        " · доказательство "+h.certificate()+" · "+detail;
+            }
             return new Trial(data.checksum(),method,seed,params,budget,status,result.proof().name(),
                     info==null?null:info.status(),info==null||info.bound().isEmpty()?null:info.bound().getAsDouble(),
-                    info==null||info.absoluteGap().isEmpty()?null:info.absoluteGap().getAsDouble(),result.detail(),
+                    info==null||info.absoluteGap().isEmpty()?null:info.absoluteGap().getAsDouble(),detail,
                     elapsed,result.totalNanos(),result.searchNanos(),validation,
-                    method==Method.GA||method==Method.SA?result.iterations():null,payments,result.history(),result.diagnostics());
+                    method==Method.GA||method==Method.SA||method==Method.HYBRID?result.iterations():null,payments,result.history(),result.diagnostics());
         }catch(RuntimeException|LinkageError e){reason="ERROR";detail=e.toString();}
         return new Trial(data.checksum(),method,seed,params,budget,reason,"NONE",null,null,null,detail,elapsed,null,null,null,null,null,List.of(),null);
     }

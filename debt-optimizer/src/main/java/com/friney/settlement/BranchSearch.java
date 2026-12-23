@@ -23,10 +23,13 @@ final class BranchSearch {
         }
     }
 
-    private BranchSearch(Run run, Problem problem, Bnb options) {
+    /** Только для подготовленного остатка Hybrid. */
+    record Start(List<Transfer> plan, int lower, List<Problem.Account> accounts) {}
+
+    private BranchSearch(Run run, Problem problem, Bnb options, int lower) {
         this.run = run;
         this.problem = problem;
-        lower = problem.bounds().lower();
+        this.lower = lower;
         maxBytes = Units.available(options.memoryMB());
         run.estimatedBytes = 256L << 10;
         if (maxBytes < run.estimatedBytes)
@@ -37,14 +40,24 @@ final class BranchSearch {
             for (int j = 0; j < i; j++) if (value[j] == value[i]) equivalentBefore[i] |= 1L << j;
     }
 
-    static Stop solve(Run run, Problem problem, Bnb options) {
+    static Stop solve(Run run, Problem problem, Bnb options, Start ready) {
         int k = problem.accounts().size();
         if (k > 62) throw new Run.Halt(Stop.MODEL_LIMIT, "BNB: k=" + k + ", максимум 62 для маски");
-        var search = new BranchSearch(run, problem, options);
+        int lower = ready == null ? problem.bounds().lower() : ready.lower();
+        if (ready != null) {
+            run.candidate(ready.plan());
+            problem = new Problem(ready.accounts(), problem.debtors(), problem.creditors());
+        }
+        var search = new BranchSearch(run, problem, options, lower);
         run.begin();
-        var initial = new DebtOptimizer().optimizeGreedy(run.request.participants(), run.request.debts(), run::check).getTransfers();
-        run.candidate(initial);
-        search.upper = initial.size();
+        if (ready == null) {
+            run.bnbGreedyCalls++;
+            var initial = new DebtOptimizer().optimizeGreedy(run.request.participants(), run.request.debts(), run::check).getTransfers();
+            run.candidate(initial);
+            search.upper = initial.size();
+        } else {
+            search.upper = ready.plan().size();
+        }
         if (search.upper > search.lower) {
             search.visit((1L << k) - 1, problem.debtors().size(), problem.creditors().size());
             run.check();

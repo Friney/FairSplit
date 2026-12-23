@@ -22,7 +22,8 @@ public final class Main {
                 FairSplit Experiments   Java 21
                 gui
                 generate --config FILE --out DIR
-                compare --input FILE_OR_DIR --algorithms all|GREEDY,EXACT,GA,SA,BNB,DP --out DIR [--config FILE]
+                compare --input FILE_OR_DIR --algorithms all|GREEDY,EXACT,GA,SA,BNB,DP,HYBRID --out DIR [--config FILE]
+                run и compare: [--budget-ms 100] [--calibrate]
                 run --config FILE --out DIR [--headless] [--confirm-large] [--pilot DIR]
                 analyze --input DIR --out DIR [--reference DIR]
                 exact-study --input DIR --out DIR [--resume]
@@ -35,9 +36,10 @@ public final class Main {
         Map<String,String> flags=new HashMap<>();
         for(int i=1;i<args.length;i++){
             String key=args[i];
-            if(Set.of("--headless","--confirm-large","--resume").contains(key))flags.put(key,"yes");
+            require(!key.equals("--forecast"),"Параметр --forecast удалён. Hybrid использует только P95.");
+            if(Set.of("--headless","--confirm-large","--resume","--calibrate").contains(key))flags.put(key,"yes");
             else{
-                require(Set.of("--input","--out","--config","--algorithms","--reference","--pilot").contains(key) && i+1<args.length,"Проверьте аргумент "+key);
+                require(Set.of("--input","--out","--config","--algorithms","--reference","--pilot","--budget-ms").contains(key) && i+1<args.length,"Проверьте аргумент "+key);
                 flags.put(key,args[++i]);
             }
         }
@@ -72,7 +74,11 @@ public final class Main {
             require(!resume,"Для resume настройки неизменны");
             String a=flags.get("--algorithms");
             c.methods=a.equalsIgnoreCase("all")?Method.values():Arrays.stream(a.toUpperCase(Locale.ROOT).split(",")).map(Method::valueOf).toArray(Method[]::new);
+            if(c.implicitBudget && Arrays.asList(c.methods).contains(Method.HYBRID))c.budgetMs=100;
         }
+        require(!resume||Collections.disjoint(flags.keySet(),Set.of("--budget-ms","--calibrate")),"Для resume настройки неизменны");
+        if(flags.containsKey("--budget-ms"))c.budgetMs=Long.parseLong(flags.get("--budget-ms"));
+        if(flags.containsKey("--calibrate"))c.hybridCalibration=true;
         Runner runner=new Runner(out,c,stop::get,System.out::println);
         System.out.println(Store.json.toJson(c));
         System.out.println("Задач: "+runner.plan.total+" · "+runner.plan.estimate(Path.of(flags.getOrDefault("--pilot","debt-experiments/runs/pilot"))));

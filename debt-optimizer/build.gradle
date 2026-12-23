@@ -14,6 +14,7 @@ java {
 }
 
 dependencies {
+    implementation('com.google.code.gson:gson:2.11.0') { transitive = false }
     implementation('com.google.ortools:ortools-java:9.9.3963') {
         exclude module: 'ortools-darwin-x86-64'
         exclude module: 'ortools-darwin-aarch64'

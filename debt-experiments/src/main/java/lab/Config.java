@@ -20,6 +20,8 @@ final class Config {
     Map<String,double[]> factors=new LinkedHashMap<>();
     int samples=0;
     boolean fixed=false;
+    boolean hybridCalibration=false;
+    transient boolean implicitBudget=true;
     static final Map<String,String> names=new LinkedHashMap<>();
     static {
         String[] ids={"demo","graph","balances","payer","pairs","repeat","density","known","shopping","published"};
@@ -54,6 +56,7 @@ final class Config {
         case EXACT -> new Exact(maxVariables/2,workers);
         case DP -> new Dp(memoryMB);
         case BNB -> new Bnb(memoryMB);
+        case HYBRID -> new Hybrid(hybridCalibration);
         case GA -> new Ga(generations);
         case SA -> new Sa(temperature,cooling,interval,steps);
     };}

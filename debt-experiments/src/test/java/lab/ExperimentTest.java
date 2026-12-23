@@ -11,6 +11,27 @@ import static com.friney.settlement.Settlement.*;
 
 class ExperimentTest {
     @TempDir Path tmp;
+    @Test void hybridControls() throws Exception {
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            var app = new DesktopApp();
+            app.tabs.setSelectedIndex(1);
+            assertTrue(app.checks.stream().anyMatch(c -> c.getActionCommand().equals("HYBRID")));
+            assertEquals("100",app.budget.getText());
+            assertFalse(app.calibration.isSelected());
+        });
+    }
+    @Test void legacyForecast() throws Exception {
+        String legacy = "{\"hybridForecast\":\"MEDIAN\"}";
+        Files.writeString(tmp.resolve("config.json"),legacy);
+        Store.save(tmp.resolve("manifest.json"), Map.of("configHash", Store.hash(legacy)));
+        assertNotNull(new Report(tmp,tmp));
+        Files.writeString(tmp.resolve("config.json"),legacy.replace("MEDIAN","P95"));
+        assertThrows(IllegalArgumentException.class,()->new Report(tmp,tmp));
+        Files.writeString(tmp.resolve("config.json"),legacy);
+        assertThrows(IllegalArgumentException.class,()->Runner.config(tmp));
+        assertThrows(IllegalArgumentException.class,()->Main.cli("compare","--forecast","MEDIAN"));
+        assertFalse(Store.json.toJson(Store.parse(legacy.replace("MEDIAN","P95"),Config.class)).contains("hybridForecast"));
+    }
     @Test void catalogPreview() throws Exception {
         var rows=Views.catalog();
         assertArrayEquals(new String[]{"feature","Название","Формула","Область","Сложность","Стоимость"},rows.getFirst());
@@ -132,18 +153,18 @@ class ExperimentTest {
         assertEquals(0,Main.cli("compare","--input",input,"--out",out,"--algorithms","all"));
         assertEquals(0,Main.cli("analyze","--input",out,"--out",tmp.toString()));
         assertEquals(Files.readString(tmp.resolve("summary.csv")),Files.readString(Path.of(out,"summary.csv")));
-        var rows=Views.preview(tmp.resolve("runs.csv"));assertEquals(7,rows.size());
+        var rows=Views.preview(tmp.resolve("runs.csv"));assertEquals(8,rows.size());
         var checksum=Runner.load(Path.of(input)).checksum();
         try(var paths=Files.list(Path.of(out,"inputs","0"))){
             assertEquals(checksum,Runner.load(paths.findFirst().orElseThrow()).checksum());
         }
-        for(var row:rows.subList(1,7)){
+        for(var row:rows.subList(1,8)){
             assertEquals(checksum,row[3]);assertEquals("true",row[13]);
             if(row[7].equals("GREEDY"))assertEquals("4",row[14]);
-            if(Set.of("EXACT","DP","BNB").contains(row[7])){assertEquals("3",row[14]);assertNotEquals("NONE",row[15]);}
+            if(Set.of("EXACT","DP","BNB","HYBRID").contains(row[7])){assertEquals("3",row[14]);assertNotEquals("NONE",row[15]);}
         }
         var ps=Store.read(tmp.resolve("points.json"),Report.Point[].class);
-        assertEquals(6,ps.length);assertTrue(Files.readString(tmp.resolve("report.md")).contains("GREEDY"));
+        assertEquals(7,ps.length);assertTrue(Files.readString(tmp.resolve("report.md")).contains("GREEDY"));
         assertEquals(1920,javax.imageio.ImageIO.read(tmp.resolve("time-n.png").toFile()).getWidth());
     }
 }
